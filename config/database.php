@@ -21,3 +21,48 @@ if ($conn->connect_error) {
     echo json_encode(["success" => false, "message" => "DB Error: " . $conn->connect_error]);
     exit();
 }
+
+// ใช้เซ็นลายเซ็น (HMAC) ให้ auth token กันการปลอมแปลง payload
+define('TOKEN_SECRET', 'pcshop-dev-secret-change-me');
+
+// ตรวจสอบ Bearer token จาก Authorization header คืนค่า user_id หรือ null ถ้า token ไม่ถูกต้อง/หมดอายุ
+function getAuthenticatedUserId() {
+    $authHeader = '';
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() as $name => $value) {
+            if (strtolower($name) === 'authorization') { $authHeader = $value; break; }
+        }
+    } elseif (isset($_SERVER['HTTP_AUTHORIZATION'])) {
+        $authHeader = $_SERVER['HTTP_AUTHORIZATION'];
+    }
+
+    if (!$authHeader || !preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m)) {
+        return null;
+    }
+
+    $parts = explode('.', $m[1]);
+    if (count($parts) !== 2) return null;
+
+    [$payload, $signature] = $parts;
+    if (!hash_equals(hash_hmac('sha256', $payload, TOKEN_SECRET), $signature)) return null;
+
+    $claims = json_decode(base64_decode($payload), true);
+    if (!$claims || !isset($claims['user_id'], $claims['exp']) || $claims['exp'] < time()) return null;
+
+    return (int)$claims['user_id'];
+}
+
+// ตรวจสอบว่า request มาจาก user ที่ login และมี role = admin จริง (query DB ทุกครั้ง ไม่เชื่อ role จาก client)
+function requireAdmin($conn) {
+    $userId = getAuthenticatedUserId();
+    if (!$userId) return null;
+
+    $stmt = $conn->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+
+    if (!$row || $row['role'] !== 'admin') return null;
+
+    return $userId;
+}

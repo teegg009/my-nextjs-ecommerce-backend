@@ -16,7 +16,7 @@ if (empty($data['email']) || empty($data['password'])) {
     exit();
 }
 
-$stmt = $conn->prepare("SELECT id, name, email, password FROM users WHERE email = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT id, name, email, password, role FROM users WHERE email = ? LIMIT 1");
 $stmt->bind_param("s", $data['email']);
 $stmt->execute();
 $user = $stmt->get_result()->fetch_assoc();
@@ -27,11 +27,13 @@ if (!$user || !password_verify($data['password'], $user['password'])) {
     exit();
 }
 
-$token = base64_encode(json_encode([
+$payload = base64_encode(json_encode([
     "user_id" => (int)$user['id'],
     "email"   => $user['email'],
     "exp"     => time() + 86400,
 ]));
+$signature = hash_hmac('sha256', $payload, TOKEN_SECRET);
+$token = $payload . '.' . $signature;
 
 echo json_encode([
     "success" => true,
@@ -41,5 +43,6 @@ echo json_encode([
         "id"    => (int)$user['id'],
         "name"  => $user['name'],
         "email" => $user['email'],
+        "role"  => $user['role'],
     ],
 ]);

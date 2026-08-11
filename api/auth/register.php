@@ -38,7 +38,7 @@ if ($check->get_result()->num_rows > 0) {
 }
 
 // บันทึก
-$name   = htmlspecialchars(trim($data['name']));
+$name   = trim($data['name']);
 $email  = trim($data['email']);
 $hashed = password_hash($data['password'], PASSWORD_BCRYPT);
 

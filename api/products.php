@@ -49,8 +49,15 @@ while ($row = $result->fetch_assoc()) {
 }
 
 
-$countResult = $conn->query("SELECT COUNT(*) FROM products");
-$total = $countResult ? (int)$countResult->fetch_row()[0] : 0;
+if (!empty($category) && $category !== 'All') {
+    $countStmt = $conn->prepare("SELECT COUNT(*) FROM products WHERE name LIKE ? AND category = ?");
+    $countStmt->bind_param("ss", $search, $category);
+} else {
+    $countStmt = $conn->prepare("SELECT COUNT(*) FROM products WHERE name LIKE ?");
+    $countStmt->bind_param("s", $search);
+}
+$countStmt->execute();
+$total = (int)$countStmt->get_result()->fetch_row()[0];
 
 echo json_encode([
     "success" => true,
